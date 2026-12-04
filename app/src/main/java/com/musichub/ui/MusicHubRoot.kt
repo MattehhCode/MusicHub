@@ -88,7 +88,9 @@ fun MusicHubRoot(redirect: Uri? = null, onRedirectHandled: () -> Unit = {}) {
                     onStop = player::stop,
                     onTogglePlayLocal = player::togglePlayPauseLocal,
                     onYouTubeEnded = player::onYouTubeEnded,
-                    onYouTubeError = player::onYouTubeError
+                    onYouTubeError = player::onYouTubeError,
+                    onSleepTimer = player::setSleepTimer,
+                    onCorrectVideo = player::correctVideo
                 )
                 NavigationBar {
                     Tab.entries.forEachIndexed { i, tab ->

@@ -11,6 +11,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.musichub.data.repository.VideoCache
 import com.musichub.integrations.youtube.YouTubeSearch
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,7 +38,8 @@ data class PlayerUiState(
     val index: Int = -1,
     val loading: Boolean = false,
     val isPlaying: Boolean = false,
-    val message: String? = null
+    val message: String? = null,
+    val sleepMinutes: Int = 0
 ) {
     val current: Track? get() = queue.getOrNull(index)
     val hasNext: Boolean get() = index + 1 < queue.size
@@ -55,6 +57,36 @@ class PlayerViewModel(
 
     private var exo: ExoPlayer? = null
     private var lookup: Job? = null
+    private var sleep: Job? = null
+
+    /** Ferma la riproduzione dopo i minuti indicati; 0 annulla il timer. */
+    fun setSleepTimer(minutes: Int) {
+        sleep?.cancel()
+        _state.update { it.copy(sleepMinutes = minutes) }
+        if (minutes <= 0) return
+        sleep = viewModelScope.launch {
+            delay(minutes * 60_000L)
+            stop()
+            _state.update { it.copy(sleepMinutes = 0, message = "Timer scaduto") }
+        }
+    }
+
+    fun shuffle(queue: List<Track>) = playQueue(queue.shuffled(), 0)
+
+    /** Sostituisce il video del brano in ascolto con quello indicato (link o ID) e lo ricorda. */
+    fun correctVideo(linkOrId: String) {
+        val current = _state.value.current as? Track.YouTube ?: return
+        val id = Regex("(?:v=|youtu\\.be/|shorts/|^)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])")
+            .find(linkOrId.trim())?.groupValues?.get(1)
+        if (id == null) {
+            _state.update { it.copy(message = "Link YouTube non valido") }
+            return
+        }
+        videoCache.put(current.subtitle, current.title, id)
+        _state.update { s ->
+            s.copy(queue = s.queue.toMutableList().also { it[s.index] = current.copy(videoId = id) })
+        }
+    }
 
     private fun localPlayer(): ExoPlayer {
         val existing = exo
