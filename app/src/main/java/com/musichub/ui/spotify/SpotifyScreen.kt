@@ -41,12 +41,14 @@ fun SpotifyScreen(spotify: SpotifyViewModel, player: PlayerViewModel, modifier: 
     // null = elenco delle raccolte; "" = brani salvati; altrimenti id della playlist.
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val tracks = remember(openId, state.library) {
+    var filter by rememberSaveable { mutableStateOf("") }
+
+    val tracks = remember(openId, state.library, filter) {
         when (openId) {
             null -> emptyList()
             "" -> state.library.saved
             else -> state.library.playlists.firstOrNull { it.id == openId }?.tracks.orEmpty()
-        }
+        }.filter { it.title.contains(filter, true) || it.artist.contains(filter, true) }
     }
 
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -88,6 +90,14 @@ fun SpotifyScreen(spotify: SpotifyViewModel, player: PlayerViewModel, modifier: 
         }
 
         if (openId != null) TextButton(onClick = { openId = null }) { Text("← Raccolte") }
+
+        if (openId != null) {
+            OutlinedTextField(value = filter, onValueChange = { filter = it }, modifier = Modifier.fillMaxWidth(),
+                singleLine = true, label = { Text("Filtra per brano o artista") })
+            Button(enabled = tracks.isNotEmpty(), onClick = {
+                player.shuffle(tracks.map { Track.Pending(it.title, it.artist) })
+            }) { Text("Riproduzione casuale") }
+        }
 
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (openId == null) {
