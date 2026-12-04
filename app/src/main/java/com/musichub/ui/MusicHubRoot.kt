@@ -1,9 +1,11 @@
 package com.musichub.ui
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -34,25 +36,38 @@ import com.musichub.ui.search.SearchScreen
 import com.musichub.ui.search.SearchViewModel
 import com.musichub.ui.settings.SettingsScreen
 import com.musichub.ui.settings.SettingsViewModel
+import com.musichub.ui.spotify.SpotifyScreen
+import com.musichub.ui.spotify.SpotifyViewModel
 import com.musichub.ui.statistics.StatisticsScreen
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Default.Home),
     SEARCH("Cerca", Icons.Default.Search),
     STATS("Statistiche", Icons.Default.Star),
-    SETTINGS("Impostazioni", Icons.Default.Settings)
+    SPOTIFY("Spotify", Icons.Default.Favorite),
+    SETTINGS("Opzioni", Icons.Default.Settings)
 }
 
 @Composable
-fun MusicHubRoot() {
+fun MusicHubRoot(redirect: Uri? = null, onRedirectHandled: () -> Unit = {}) {
     val library: LibraryViewModel = viewModel(factory = AppViewModelProvider.Factory)
     val player: PlayerViewModel = viewModel(factory = AppViewModelProvider.Factory)
     val search: SearchViewModel = viewModel(factory = AppViewModelProvider.Factory)
     val settings: SettingsViewModel = viewModel(factory = AppViewModelProvider.Factory)
 
+    val spotify: SpotifyViewModel = viewModel(factory = AppViewModelProvider.Factory)
+
     var tabIndex by rememberSaveable { mutableStateOf(0) }
     val playerState by player.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(redirect) {
+        if (redirect != null) {
+            tabIndex = Tab.SPOTIFY.ordinal
+            spotify.onRedirect(redirect)
+            onRedirectHandled()
+        }
+    }
 
     LaunchedEffect(playerState.message) {
         playerState.message?.let {
@@ -93,6 +108,7 @@ fun MusicHubRoot() {
                 Tab.HOME -> HomeScreen(library, player)
                 Tab.SEARCH -> SearchScreen(search, player)
                 Tab.STATS -> StatisticsScreen(library)
+                Tab.SPOTIFY -> SpotifyScreen(spotify, player)
                 Tab.SETTINGS -> SettingsScreen(settings)
             }
         }
