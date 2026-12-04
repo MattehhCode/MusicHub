@@ -8,11 +8,14 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.musichub.data.repository.VideoCache
 import com.musichub.integrations.youtube.YouTubeSearch
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 sealed interface Track {
@@ -21,6 +24,9 @@ sealed interface Track {
 
     /** Brano riprodotto dal player incorporato ufficiale di YouTube. */
     data class YouTube(val videoId: String, override val title: String, override val subtitle: String) : Track
+
+    /** Brano di cui il video YouTube va ancora cercato: la ricerca avviene solo quando tocca a lui. */
+    data class Pending(override val title: String, override val subtitle: String) : Track
 
     /** File audio presente sul telefono, riprodotto con ExoPlayer. */
     data class Local(val uri: String, override val title: String, override val subtitle: String) : Track
@@ -40,13 +46,15 @@ data class PlayerUiState(
 
 class PlayerViewModel(
     private val appContext: Context,
-    private val youTube: YouTubeSearch
+    private val youTube: YouTubeSearch,
+    private val videoCache: VideoCache
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
     private var exo: ExoPlayer? = null
+    private var lookup: Job? = null
 
     private fun localPlayer(): ExoPlayer {
         val existing = exo
@@ -79,23 +87,9 @@ class PlayerViewModel(
         startCurrent()
     }
 
-    /** Cerca su YouTube "artista brano" e riproduce il primo risultato (usato dalla cronologia importata). */
+    /** Riproduce un brano della cronologia importata. */
     fun playHistory(artist: String, track: String) {
-        _state.update { it.copy(loading = true, message = null) }
-        viewModelScope.launch {
-            val result = youTube.search("$artist $track", maxResults = 1)
-            val video = result.getOrNull()?.firstOrNull()
-            when {
-                video != null -> playQueue(
-                    listOf(Track.YouTube(video.videoId, track, artist)),
-                    0
-                )
-                result.isFailure -> _state.update {
-                    it.copy(loading = false, message = result.exceptionOrNull()?.message ?: "Ricerca non riuscita")
-                }
-                else -> _state.update { it.copy(loading = false, message = "Nessun risultato per \"$track\"") }
-            }
-        }
+        playQueue(listOf(Track.Pending(track, artist)), 0)
     }
 
     fun next() {
@@ -117,6 +111,7 @@ class PlayerViewModel(
     }
 
     fun stop() {
+        lookup?.cancel()
         exo?.stop()
         _state.update { it.copy(queue = emptyList(), index = -1, isPlaying = false, loading = false) }
     }
@@ -137,6 +132,8 @@ class PlayerViewModel(
     }
 
     private fun startCurrent() {
+        lookup?.cancel()
+        _state.update { it.copy(loading = false) }
         when (val track = _state.value.current) {
             is Track.Local -> {
                 val player = localPlayer()
@@ -144,9 +141,43 @@ class PlayerViewModel(
                 player.prepare()
                 player.play()
             }
+            is Track.Pending -> {
+                exo?.stop()
+                resolve(track)
+            }
             is Track.YouTube, null -> {
                 exo?.stop()
                 _state.update { it.copy(isPlaying = false) }
+            }
+        }
+    }
+
+    /** Trova il video (prima nella cache, poi con la ricerca) e lo sostituisce nella coda. */
+    private fun resolve(track: Track.Pending) {
+        val index = _state.value.index
+        _state.update { it.copy(loading = true, isPlaying = false, message = null) }
+        lookup = viewModelScope.launch {
+            var videoId = videoCache.get(track.subtitle, track.title)
+            if (videoId == null) {
+                val result = youTube.search("${track.subtitle} ${track.title}", maxResults = 1)
+                ensureActive()
+                if (result.isFailure) {
+                    // Chiave mancante, quota finita o rete assente: inutile provare i brani successivi.
+                    stop()
+                    _state.update { it.copy(message = result.exceptionOrNull()?.message ?: "Ricerca non riuscita") }
+                    return@launch
+                }
+                videoId = result.getOrNull()?.firstOrNull()?.videoId
+                if (videoId != null) videoCache.put(track.subtitle, track.title, videoId)
+            }
+            if (videoId == null) {
+                _state.update { it.copy(message = "Nessun risultato per \"${track.title}\"") }
+                next()
+                return@launch
+            }
+            val video = Track.YouTube(videoId, track.title, track.subtitle)
+            _state.update { s ->
+                s.copy(loading = false, queue = s.queue.toMutableList().also { it[index] = video })
             }
         }
     }

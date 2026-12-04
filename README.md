@@ -12,7 +12,8 @@ tramite il player ufficiale di YouTube o i file presenti sul telefono.
 | Statistiche | Tempo totale, ascolti validi (≥ 30 s), artisti/brani/album unici, top 10 artisti/brani/album, ora del giorno, giorno della settimana, mese per mese, anno per anno, giorni attivi, serie più lunga, % di brani saltati. Filtri: sempre / ultimo anno / 30 giorni. |
 | Generi | L'export di Spotify **non contiene i generi**. Si scaricano da MusicBrainz (gratis, senza account), 1 artista al secondo, partendo dai più ascoltati, con cache nel database. |
 | Riproduzione | Player incorporato **ufficiale** di YouTube (con le sue pubblicità, schermo acceso e app aperta) + file audio locali con ExoPlayer. |
-| Spotify | Usato **solo** per importare i dati. Non è possibile riprodurre gratis i brani di Spotify in un'app propria (SDK solo Premium, termini d'uso). |
+| Collegamento Spotify | Facoltativo: scheda **Spotify**, sincronizza brani salvati, tue playlist e ultimi 50 ascolti; i brani si riproducono col player ufficiale di YouTube. Richiede Premium sull'account che crea l'app nel Dashboard (max 5 utenti). La durata degli ascolti sincronizzati è stimata; importa lo `.zip` **prima** di sincronizzare per evitare doppioni. |
+| Spotify | Usato **solo** per i dati. Non è possibile riprodurre gratis i brani di Spotify in un'app propria (SDK solo Premium, termini d'uso). |
 
 ## Come ottenere i dati Spotify
 

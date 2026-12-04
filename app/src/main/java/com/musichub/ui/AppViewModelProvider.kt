@@ -9,6 +9,7 @@ import com.musichub.ui.home.LibraryViewModel
 import com.musichub.ui.player.PlayerViewModel
 import com.musichub.ui.search.SearchViewModel
 import com.musichub.ui.settings.SettingsViewModel
+import com.musichub.ui.spotify.SpotifyViewModel
 
 object AppViewModelProvider {
     val Factory = viewModelFactory {
@@ -18,7 +19,7 @@ object AppViewModelProvider {
         }
         initializer {
             val app = musicHubApplication()
-            PlayerViewModel(app.applicationContext, app.container.youTube)
+            PlayerViewModel(app.applicationContext, app.container.youTube, app.container.videoCache)
         }
         initializer {
             val app = musicHubApplication()
@@ -27,6 +28,10 @@ object AppViewModelProvider {
         initializer {
             val app = musicHubApplication()
             SettingsViewModel(app.container.settings, app.container.repository)
+        }
+        initializer {
+            val app = musicHubApplication()
+            SpotifyViewModel(app.container.spotifyClient, app.container.spotifyRepository)
         }
     }
 }
